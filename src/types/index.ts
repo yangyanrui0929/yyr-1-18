@@ -87,6 +87,7 @@ export interface InterruptionOption {
   satisfactionEffect: number
   reputationEffect: number
   goldEffect: number
+  styleDeltas?: StyleDelta[]
 }
 
 export interface InterruptionEvent {
@@ -148,6 +149,8 @@ export interface GameState {
   storyScores: Record<string, number[]>
   isSettlement: boolean
   lastSettlement: SettlementResult | null
+  stylePoints: StylePoints
+  lastStyleDeltas: StyleDelta[]
 }
 
 export interface SettlementResult {
@@ -164,6 +167,23 @@ export interface SettlementResult {
   totalEarnings: number
   reputationDelta: number
   avgSatisfaction: number
+  styleBonus: number
+  styleFatigue: number
+}
+
+export type StorytellerStyle = '侠义' | '缠绵' | '奇诡' | '讽世'
+
+export type StylePoints = Record<StorytellerStyle, number>
+
+export interface TitleLevel {
+  minPoints: number
+  title: Record<StorytellerStyle, string>
+}
+
+export interface StyleDelta {
+  style: StorytellerStyle
+  delta: number
+  reason: string
 }
 
 export interface CalcResult {

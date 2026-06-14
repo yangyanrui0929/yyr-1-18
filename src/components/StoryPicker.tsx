@@ -5,6 +5,7 @@ import type { Story, StoryBranch } from '@/types'
 import { calcStoryHeat } from '@/utils/storyHeat'
 import { calcSerialExpect } from '@/utils/serialExpect'
 import { calcAvgTasteMatch } from '@/utils/tasteMatch'
+import { tagsToStyleDeltas, STYLE_EMOJI, STYLE_COLOR } from '@/data/titleData'
 
 export default function StoryPicker() {
   const {
@@ -85,6 +86,20 @@ export default function StoryPicker() {
                       ))}
                     </div>
 
+                    {(() => {
+                      const deltas = tagsToStyleDeltas(story.tags, '', 2)
+                      if (deltas.length === 0) return null
+                      return (
+                        <div className="flex flex-wrap gap-1 mb-3">
+                          {deltas.map((d) => (
+                            <span key={d.style} className={`text-xs px-1.5 py-0.5 rounded font-semibold ${STYLE_COLOR[d.style]}`}>
+                              {STYLE_EMOJI[d.style]}+{d.delta}
+                            </span>
+                          ))}
+                        </div>
+                      )
+                    })()}
+
                     <div className="grid grid-cols-3 gap-2 text-xs mb-3">
                       <div className="text-center">
                         <div className="flex items-center justify-center gap-1 text-cinnabar">
@@ -115,6 +130,7 @@ export default function StoryPicker() {
                         <div className="flex flex-col gap-1.5">
                           {story.branches.map((b: StoryBranch) => {
                             const tm = tasteMatchForBranch(b)
+                            const branchDeltas = tagsToStyleDeltas(b.tags, '', 3)
                             return (
                               <button
                                 key={b.id}
@@ -137,6 +153,18 @@ export default function StoryPicker() {
                                     </span>
                                   ))}
                                 </div>
+                                {branchDeltas.length > 0 && (
+                                  <div className="flex flex-wrap gap-1 mt-1">
+                                    {branchDeltas.map((d) => (
+                                      <span
+                                        key={d.style}
+                                        className={`text-[10px] font-semibold ${STYLE_COLOR[d.style]}`}
+                                      >
+                                        {STYLE_EMOJI[d.style]}+{d.delta}
+                                      </span>
+                                    ))}
+                                  </div>
+                                )}
                               </button>
                             )
                           })}

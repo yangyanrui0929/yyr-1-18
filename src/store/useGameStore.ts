@@ -14,6 +14,9 @@ import type {
   StoryRecord,
   ReputationHistory,
   Renovation,
+  StylePoints,
+  StyleDelta,
+  StorytellerStyle,
 } from '@/types'
 import { STORIES } from '@/data/stories'
 import { initSnacks } from '@/data/snacks'
@@ -22,6 +25,8 @@ import { initRenovations, getUpgradeCost } from '@/data/renovations'
 import { INTERRUPTIONS } from '@/data/interruptions'
 import { generateRandomCustomers } from '@/data/customers'
 import { calcSettlement } from '@/utils/settlement'
+import { tagsToStyleDeltas } from '@/data/titleData'
+import { generateTitleAwareCustomers, calcStyleBonus } from '@/utils/titleCalc'
 
 const WEATHERS: Weather[] = ['晴', '晴', '晴', '云', '云', '雨', '雪']
 
@@ -42,6 +47,8 @@ function pickRandomStories(count: number): Story[] {
 function uid(): string {
   return `r-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
 }
+
+const defaultStylePoints: StylePoints = { '侠义': 0, '缠绵': 0, '奇诡': 0, '讽世': 0 }
 
 const initialState: GameState = {
   day: 1,
@@ -67,6 +74,8 @@ const initialState: GameState = {
   storyScores: {},
   isSettlement: false,
   lastSettlement: null,
+  stylePoints: { ...defaultStylePoints },
+  lastStyleDeltas: [],
 }
 
 interface GameActions {
@@ -82,6 +91,15 @@ interface GameActions {
   nextDay: () => void
   resetGame: () => void
   addLedgerRecord: (type: LedgerRecord['type'], category: string, amount: number, note: string) => void
+  applyStyleDeltas: (deltas: StyleDelta[]) => void
+}
+
+function applyDeltas(points: StylePoints, deltas: StyleDelta[]): StylePoints {
+  const next = { ...points }
+  for (const d of deltas) {
+    next[d.style] = (next[d.style] || 0) + d.delta
+  }
+  return next
 }
 
 export const useGameStore = create<GameState & GameActions>()(
@@ -155,7 +173,7 @@ export const useGameStore = create<GameState & GameActions>()(
         if (state.reputation > 50) customerCount += 2
         if (state.reputation > 80) customerCount += 2
 
-        const customers = generateRandomCustomers(customerCount)
+        const customers = generateTitleAwareCustomers(customerCount, state.stylePoints)
         const seats = [...state.seats].map((s) => ({ ...s, occupied: false }))
         const sortedSeats = [...seats].sort((a, b) => {
           const order: Record<Seat['tier'], number> = { 贵宾: 0, 雅座: 1, 普通: 2 }
@@ -180,6 +198,7 @@ export const useGameStore = create<GameState & GameActions>()(
           storyProgress: 0,
           performanceActive: false,
           currentInterruption: null,
+          lastStyleDeltas: [],
         })
       },
 
@@ -188,7 +207,30 @@ export const useGameStore = create<GameState & GameActions>()(
         const story = state.availableStories.find((s) => s.id === storyId)
         const branch = story?.branches.find((b) => b.id === branchId)
         if (!story || !branch) return
-        set({ currentStory: story, currentBranch: branch, storyProgress: 0 })
+
+        const storyDeltas = tagsToStyleDeltas(story.tags, '选故事', 2)
+        const branchDeltas = tagsToStyleDeltas(branch.tags, '选分支', 3)
+        const allDeltas = [...storyDeltas, ...branchDeltas]
+        const map: Record<string, StyleDelta> = {}
+        for (const d of allDeltas) {
+          if (map[d.style]) {
+            map[d.style].delta += d.delta
+            map[d.style].reason += '、' + d.reason
+          } else {
+            map[d.style] = { ...d }
+          }
+        }
+        const mergedDeltas = Object.values(map)
+
+        const newStylePoints = applyDeltas(state.stylePoints, mergedDeltas)
+
+        set({
+          currentStory: story,
+          currentBranch: branch,
+          storyProgress: 0,
+          stylePoints: newStylePoints,
+          lastStyleDeltas: mergedDeltas,
+        })
       },
 
       startPerformance: () => {
@@ -244,11 +286,31 @@ export const useGameStore = create<GameState & GameActions>()(
 
         const newReputation = Math.max(0, Math.min(100, state.reputation + option.reputationEffect))
 
+        let intDeltas: StyleDelta[] = []
+        if (option.styleDeltas && option.styleDeltas.length > 0) {
+          intDeltas = option.styleDeltas
+        } else {
+          if (option.satisfactionEffect > 0) {
+            if (state.currentBranch) {
+              intDeltas = tagsToStyleDeltas(state.currentBranch.tags, '插话应对', 2)
+            }
+          } else if (option.satisfactionEffect < -5) {
+            const styles: StorytellerStyle[] = ['侠义', '缠绵', '奇诡', '讽世']
+            const pick = styles[Math.floor(Math.random() * styles.length)]
+            intDeltas = [{ style: pick, delta: 1, reason: '插话波折' }]
+          }
+        }
+
+        const newStylePoints = applyDeltas(state.stylePoints, intDeltas)
+        const newLastDeltas = [...state.lastStyleDeltas, ...intDeltas]
+
         set({
           currentInterruption: null,
           customers,
           gold: state.gold + option.goldEffect,
           reputation: newReputation,
+          stylePoints: newStylePoints,
+          lastStyleDeltas: newLastDeltas,
         })
 
         if (option.goldEffect !== 0) {
@@ -275,6 +337,12 @@ export const useGameStore = create<GameState & GameActions>()(
         }
       },
 
+      applyStyleDeltas: (deltas: StyleDelta[]) => {
+        set((s) => ({
+          stylePoints: applyDeltas(s.stylePoints, deltas),
+        }))
+      },
+
       doSettlement: () => {
         const state = get()
         if (!state.currentStory || !state.currentBranch) return
@@ -293,12 +361,18 @@ export const useGameStore = create<GameState & GameActions>()(
           state.snacks
         )
 
+        const { bonus: styleBonus, fatigue: styleFatigue } = calcStyleBonus(
+          state.customers,
+          state.stylePoints,
+          state.currentBranch.tags
+        )
+
         const storyRecord: StoryRecord = {
           day: state.day,
           storyId: state.currentStory.id,
           branchId: state.currentBranch.id,
           audienceCount: result.audienceCount,
-          earnings: result.totalEarnings,
+          earnings: result.totalEarnings + styleBonus - styleFatigue,
           avgSatisfaction: result.avgSatisfaction,
         }
 
@@ -320,10 +394,17 @@ export const useGameStore = create<GameState & GameActions>()(
           reason: result.reputationDelta >= 0 ? '说书好评' : '差评影响',
         }
 
+        const settlementResult = {
+          ...result,
+          totalEarnings: result.totalEarnings + styleBonus - styleFatigue,
+          styleBonus,
+          styleFatigue,
+        }
+
         set((s) => ({
           isSettlement: true,
-          lastSettlement: result,
-          gold: s.gold + result.totalEarnings,
+          lastSettlement: settlementResult,
+          gold: s.gold + settlementResult.totalEarnings,
           reputation: newRep,
           storyHistory: [...s.storyHistory, storyRecord],
           lastStoryDay: { ...s.lastStoryDay, [state.currentStory!.id]: state.day },
@@ -346,6 +427,10 @@ export const useGameStore = create<GameState & GameActions>()(
           get().addLedgerRecord('收入', '茶点售卖', result.snackRevenue, '消费茶点')
         if (result.badReviewPenalty > 0)
           get().addLedgerRecord('支出', '差评损失', result.badReviewPenalty, '客人不满索赔')
+        if (styleBonus > 0)
+          get().addLedgerRecord('收入', '名号魅力', styleBonus, '名号吸引客群')
+        if (styleFatigue > 0)
+          get().addLedgerRecord('支出', '审美疲劳', styleFatigue, '名号令客生厌')
       },
 
       nextDay: () => {
@@ -362,6 +447,7 @@ export const useGameStore = create<GameState & GameActions>()(
           currentInterruption: null,
           isSettlement: false,
           seats: s.seats.map((seat) => ({ ...seat, occupied: false })),
+          lastStyleDeltas: [],
         }))
       },
 
@@ -400,6 +486,7 @@ export const useGameStore = create<GameState & GameActions>()(
         reputationHistory: s.reputationHistory,
         lastStoryDay: s.lastStoryDay,
         storyScores: s.storyScores,
+        stylePoints: s.stylePoints,
       }),
     }
   )

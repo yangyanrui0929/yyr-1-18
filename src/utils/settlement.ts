@@ -109,5 +109,7 @@ export function calcSettlement(
     totalEarnings,
     reputationDelta,
     avgSatisfaction,
+    styleBonus: 0,
+    styleFatigue: 0,
   }
 }

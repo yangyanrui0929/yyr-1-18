@@ -1,5 +1,6 @@
 import { MessageCircle } from 'lucide-react'
 import type { InterruptionEvent, InterruptionOption } from '@/types'
+import { STYLE_EMOJI, STYLE_COLOR } from '@/data/titleData'
 
 interface Props {
   event: InterruptionEvent
@@ -32,7 +33,7 @@ export default function Interruption({ event, onChoose }: Props) {
               <div className="font-song text-sm text-ink group-hover:text-sandal font-medium">
                 {['甲', '乙', '丙', '丁'][idx]}、{opt.text}
               </div>
-              <div className="flex gap-3 mt-1 text-xs">
+              <div className="flex flex-wrap gap-3 mt-1 text-xs">
                 {opt.satisfactionEffect !== 0 && (
                   <span className={opt.satisfactionEffect > 0 ? 'text-tea' : 'text-cinnabar'}>
                     满意度 {opt.satisfactionEffect > 0 ? '+' : ''}{opt.satisfactionEffect}
@@ -46,6 +47,15 @@ export default function Interruption({ event, onChoose }: Props) {
                 {opt.goldEffect !== 0 && (
                   <span className={opt.goldEffect > 0 ? 'text-gold' : 'text-cinnabar'}>
                     金币 {opt.goldEffect > 0 ? '+' : ''}{opt.goldEffect}
+                  </span>
+                )}
+                {opt.styleDeltas && opt.styleDeltas.length > 0 && (
+                  <span className="flex gap-1">
+                    {opt.styleDeltas.map((d) => (
+                      <span key={d.style} className={`font-semibold ${STYLE_COLOR[d.style]}`}>
+                        {STYLE_EMOJI[d.style]}+{d.delta}
+                      </span>
+                    ))}
                   </span>
                 )}
               </div>

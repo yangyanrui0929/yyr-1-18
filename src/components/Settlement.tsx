@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Coins, Trophy, ArrowUp, ArrowDown, Sparkles } from 'lucide-react'
 import { useGameStore } from '@/store/useGameStore'
+import { STYLE_EMOJI, STYLE_COLOR } from '@/data/titleData'
 
 interface RowProps {
   label: string
@@ -31,7 +32,7 @@ function Row({ label, value, positive, showIcon, highlight }: RowProps) {
 }
 
 export default function Settlement() {
-  const { lastSettlement, isSettlement, nextDay } = useGameStore()
+  const { lastSettlement, isSettlement, nextDay, lastStyleDeltas } = useGameStore()
   const [showCoins, setShowCoins] = useState(true)
 
   useEffect(() => {
@@ -93,6 +94,8 @@ export default function Settlement() {
           <Row label="连载期待加成" value={r.serialExpectBonus} positive />
           <Row label="打赏收入" value={r.tips} positive />
           <Row label="茶点售卖利润" value={r.snackRevenue} positive />
+          {r.styleBonus > 0 && <Row label="名号魅力加成" value={r.styleBonus} positive />}
+          {r.styleFatigue > 0 && <Row label="审美疲劳扣减" value={r.styleFatigue} />}
           {r.badReviewPenalty > 0 && <Row label="差评索赔" value={r.badReviewPenalty} />}
         </div>
 
@@ -109,6 +112,23 @@ export default function Settlement() {
           <span className="font-song text-ink-light">合计入账</span>
           <span className="font-brush text-2xl text-gold">+{r.totalEarnings} 文</span>
         </div>
+
+        {lastStyleDeltas.length > 0 && (
+          <div className="mt-4 p-3 rounded-xl bg-paper-dark/40 border-2 border-sandal/30">
+            <div className="text-sm font-brush text-sandal mb-2">🎭 今晚风格修为</div>
+            <div className="flex flex-wrap gap-2">
+              {lastStyleDeltas.map((d, i) => (
+                <span
+                  key={i}
+                  className={`text-sm font-semibold ${STYLE_COLOR[d.style]}`}
+                >
+                  {STYLE_EMOJI[d.style]} {d.style} +{d.delta}
+                  <span className="text-xs text-ink-light ml-1">（{d.reason}）</span>
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
 
         <div className="mt-6 flex justify-center">
           <button onClick={nextDay} className="btn-gold text-lg px-8 py-3">
